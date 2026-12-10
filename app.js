@@ -89,6 +89,18 @@
     var v = Math.round(Number(n) * 100) / 100;
     return (v % 1 === 0 ? v : v.toFixed(2)) + ' جنيه';
   }
+
+  // العمولة اتلغت: التطبيق بياخد اشتراك شهري بس، والمحل والكابتن بياخدوا كامل نصيبهم
+  function commissionRate() {
+    var r = Number(CFG.COMMISSION_RATE);
+    return isFinite(r) && r > 0 ? r : 0;
+  }
+  function commissionOf(o) {
+    return (Number(o.subtotal || 0) + Number(o.delivery_fee || 0)) * commissionRate();
+  }
+  function captainShare(o) {
+    return Number(o.delivery_fee || 0) * (1 - commissionRate());
+  }
   function phoneOk(p) { return /^01[0125]\d{8}$/.test(p); }
   function phoneToEmail(p) { return p + '@yallanubaria.app'; }
   function waLink(phone, text) {
@@ -835,7 +847,7 @@
         render();
       };
       var bal2 = await myBalance();
-      $('#s-dues').innerHTML = '<div class="total-line grand"><span>رصيدك (نصيبك بعد خصم عمولة 10%)</span><span>' + money(bal2 || 0) + '</span></div>' +
+      $('#s-dues').innerHTML = '<div class="total-line grand"><span>رصيدك (نصيبك من الطلبات)</span><span>' + money(bal2 || 0) + '</span></div>' +
         '<div class="muted">أرباحك من الطلبات بتتسجل فى محفظتك عند التسليم. طلبات السحب متوقفة مؤقتاً لحد ما نراجع الترخيص.</div>' +
         '<button class="btn small" id="s-wallet" style="margin-top:8px">فتح محفظتي 💰</button>';
       $('#s-wallet').onclick = function () { go('#/wallet'); };
@@ -856,7 +868,7 @@
           ? '<button class="btn small" data-pick="' + o.id + '">استلمت من المحل 🛵</button>'
           : '<button class="btn small" data-done="' + o.id + '">سلّمت ✅</button>';
         return '<div class="card">' +
-          '<div class="row"><div class="grow"><span class="badge ' + o.status + '">' + (STATUS[o.status] || o.status) + '</span> <b>' + money(o.total) + '</b> <span class="muted">(نصيبك ' + money(o.delivery_fee * 0.9) + ')</span></div></div>' +
+          '<div class="row"><div class="grow"><span class="badge ' + o.status + '">' + (STATUS[o.status] || o.status) + '</span> <b>' + money(o.total) + '</b> <span class="muted">(نصيبك ' + money(captainShare(o)) + ')</span></div></div>' +
           '<div class="muted" style="margin:6px 0">من: ' + esc(o.shops ? o.shops.name : '') + ' - ' + esc(o.shops ? o.shops.address : '') + '</div>' +
           '<div class="muted">إلى: ' + esc(o.delivery_address) + '</div>' +
           '<div class="muted">💵 هتحصّل من الزبون كاش: <b>' + money(o.total) + '</b></div>' +
@@ -1009,7 +1021,7 @@
       tb.innerHTML = orders.map(function (o) {
         return '<div class="card"><div class="row"><div class="grow">' +
           '<b>' + esc(o.shops ? o.shops.name : '') + '</b> <span class="badge ' + o.status + '">' + (STATUS[o.status] || o.status) + '</span>' +
-          '<div class="muted">' + money(o.total) + ' • عمولة التطبيق ' + money(Number(o.subtotal) * (CFG.COMMISSION_RATE || 0.1) + Number(o.delivery_fee) * (CFG.COMMISSION_RATE || 0.1)) + '</div>' +
+          '<div class="muted">' + money(o.total) + (commissionOf(o) > 0 ? ' • عمولة التطبيق ' + money(commissionOf(o)) : '') + '</div>' +
           '<div class="muted">' + new Date(o.created_at).toLocaleString('ar-EG') + '</div></div></div></div>';
       }).join('');
     }
@@ -1174,7 +1186,7 @@
       body = '<h3>شروط الاستخدام</h3>' +
         '<div class="card"><p>التطبيق بيوصّل بين المحلات والكباتن والزباين في مدينة النوبارية. المحل مسؤول عن جودة المنتجات، والكابتن مسؤول عن التوصيل.</p>' +
         '<p>الدفع كاش عند الاستلام. الأسعار وسعر التوصيل بيحددها المحل وتظهر قبل تأكيد الطلب.</p>' +
-        '<p>أي إساءة أو طلبات وهمية بتعرض الحساب للإيقاف. عمولة التطبيق 10% من قيمة الطلب وقيمة التوصيل.</p></div>';
+        '<p>أي إساءة أو طلبات وهمية بتعرض الحساب للإيقاف. اشتراك المحل والكابتن ١٠٠ جنيه في الشهر بعد أول شهر مجاني.</p></div>';
     } else if (page === 'contact') {
       body = '<h3>تواصل معانا</h3><div class="card">' +
         (support ? '<div class="total-line"><span>📞 تليفون / واتساب</span><span><a class="call" href="tel:' + esc(support) + '">' + esc(support) + '</a></span></div>' +
