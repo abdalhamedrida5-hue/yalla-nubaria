@@ -107,7 +107,7 @@
   var SUB_PRICE = Number(CFG.SUBSCRIPTION_PRICE || 100);
   function arDate(iso) {
     if (!iso) return '—';
-    try { return new Date(iso).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); }
+    try { return new Date(iso).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }); }
     catch (e) { return String(iso).slice(0, 10); }
   }
   function daysLeft(iso) {
@@ -282,22 +282,12 @@
       '<div class="role-card" data-role="shop"><span class="emoji">🏪</span><b>محل</b><div class="muted">عندك محل</div></div>' +
       '<div class="role-card" data-role="captain"><span class="emoji">🛵</span><b>كابتن</b><div class="muted">عايز توصّل</div></div>' +
       '</div>' +
-      '<div class="center"><button class="linklike" id="to-login">عندك حساب؟ ادخل من هنا</button></div>' +
-      '<div class="center" style="margin-top:14px"><div class="muted" style="font-size:.78rem;margin-bottom:4px">معاينة شاشات التسجيل</div>' +
-      '<div class="chips" style="justify-content:center">' +
-      '<a class="chip" href="?preview=customer">🧺 زبون</a>' +
-      '<a class="chip" href="?preview=shop">🏪 محل</a>' +
-      '<a class="chip" href="?preview=captain">🛵 كابتن</a></div></div>' +
-      '<div class="center" style="margin-top:18px"><button class="linklike" id="claim-admin" style="color:#aaa;font-size:.75rem">أنا صاحب التطبيق</button></div>'
+      '<div class="center"><button class="linklike" id="to-login">عندك حساب؟ ادخل من هنا</button></div>'
     );
     document.querySelectorAll('.role-card').forEach(function (c) {
       c.onclick = function () { go('#/signup/' + c.getAttribute('data-role')); };
     });
     $('#to-login').onclick = function () { go('#/login'); };
-    $('#claim-admin').onclick = function () {
-      if (!session) { showErr('سجّل دخولك الأول وبعدين اضغط هنا'); return; }
-      go('#/claim');
-    };
   }
 
   function vLogin() {
@@ -652,7 +642,7 @@
       '<h3 style="margin-bottom:10px">طلباتي</h3>' + orders.map(function (o) {
       return '<div class="card" data-order="' + o.id + '" style="cursor:pointer"><div class="row"><div class="grow">' +
         '<b>' + esc(o.shops ? o.shops.name : '') + '</b> <span class="badge ' + o.status + '">' + (STATUS[o.status] || o.status) + '</span>' +
-        '<div class="muted">' + money(o.total) + ' • ' + (o.payment_method === 'wallet' ? 'دفع من المحفظة' : 'كاش عند الاستلام') + ' • ' + new Date(o.created_at).toLocaleString('ar-EG') + '</div></div>' +
+        '<div class="muted">' + money(o.total) + ' • ' + (o.payment_method === 'wallet' ? 'دفع من المحفظة' : 'كاش عند الاستلام') + ' • ' + new Date(o.created_at).toLocaleString('ar-EG-u-nu-latn') + '</div></div>' +
         (o.status === 'new' ? '<button class="btn small danger" data-cancel="' + o.id + '">إلغاء</button>' : '') +
         '</div></div>';
     }).join(''));
@@ -716,7 +706,7 @@
       return '<div class="card"><div class="row"><div class="grow">' +
         '<b>' + esc(KIND[l.kind] || l.kind) + '</b>' +
         (l.note ? '<div class="muted">' + esc(l.note) + '</div>' : '') +
-        '<div class="muted">' + new Date(l.created_at).toLocaleString('ar-EG') + '</div></div>' +
+        '<div class="muted">' + new Date(l.created_at).toLocaleString('ar-EG-u-nu-latn') + '</div></div>' +
         '<b style="color:' + (pos ? '#1a7f37' : '#b3261e') + '">' + (pos ? '+' : '') + money(l.amount) + '</b></div></div>';
     }).join('') : '<div class="notice warn">مفيش حركات لسه</div>';
     setMain(h);
@@ -793,7 +783,7 @@
         h += '<h3 style="margin:14px 0 8px">آخر الطلبات المنتهية</h3>' + done.map(function (o) {
           return '<div class="card"><div class="row"><div class="grow">' +
             '<span class="badge ' + o.status + '">' + (STATUS[o.status] || o.status) + '</span> <b>' + money(o.total) + '</b>' +
-            '<div class="muted">' + new Date(o.created_at).toLocaleString('ar-EG') + '</div></div></div></div>';
+            '<div class="muted">' + new Date(o.created_at).toLocaleString('ar-EG-u-nu-latn') + '</div></div></div></div>';
         }).join('');
       }
       tb.innerHTML = h;
@@ -875,6 +865,7 @@
         bindChips($('#s-subs'));
       };
       $('#s-save').onclick = async function () {
+        if (!myShop) return;
         var ur = await sb.from('shops').update({
           name: $('#s-name').value.trim() || myShop.name,
           category: (catById($('#s-cat').value) || { name: 'أخرى' }).name,
@@ -889,10 +880,13 @@
         render();
       };
       var bal2 = await myBalance();
-      $('#s-dues').innerHTML = '<div class="total-line grand"><span>رصيدك (نصيبك من الطلبات)</span><span>' + money(bal2 || 0) + '</span></div>' +
+      var duesEl = $('#s-dues');
+      if (!duesEl) return;
+      duesEl.innerHTML = '<div class="total-line grand"><span>رصيدك (نصيبك من الطلبات)</span><span>' + money(bal2 || 0) + '</span></div>' +
         '<div class="muted">أرباحك من الطلبات بتتسجل فى محفظتك عند التسليم. طلبات السحب متوقفة مؤقتاً لحد ما نراجع الترخيص.</div>' +
         '<button class="btn small" id="s-wallet" style="margin-top:8px">فتح محفظتي 💰</button>';
-      $('#s-wallet').onclick = function () { go('#/wallet'); };
+      var wBtn = $('#s-wallet');
+      if (wBtn) wBtn.onclick = function () { go('#/wallet'); };
     }
   }
 
@@ -1071,7 +1065,7 @@
         return '<div class="card"><div class="row"><div class="grow">' +
           '<b>' + esc(o.shops ? o.shops.name : '') + '</b> <span class="badge ' + o.status + '">' + (STATUS[o.status] || o.status) + '</span>' +
           '<div class="muted">' + money(o.total) + (commissionOf(o) > 0 ? ' • عمولة التطبيق ' + money(commissionOf(o)) : '') + '</div>' +
-          '<div class="muted">' + new Date(o.created_at).toLocaleString('ar-EG') + '</div></div></div></div>';
+          '<div class="muted">' + new Date(o.created_at).toLocaleString('ar-EG-u-nu-latn') + '</div></div></div></div>';
       }).join('');
     }
 
@@ -1133,7 +1127,7 @@
           '<b>' + esc(p.full_name || '؟') + '</b> <span class="badge">' + (p.role === 'shop' ? '🏪' : p.role === 'captain' ? '🛵' : '🧺') + '</span>' +
           '<div class="total-line"><span>' + (q.kind === 'topup' ? 'طلب شحن' : 'طلب سحب') + '</span><b>' + money(q.amount) + '</b></div>' +
           (q.note ? '<div class="muted">' + esc(q.note) + '</div>' : '') +
-          '<div class="muted">' + new Date(q.created_at).toLocaleString('ar-EG') + '</div></div></div>' +
+          '<div class="muted">' + new Date(q.created_at).toLocaleString('ar-EG-u-nu-latn') + '</div></div></div>' +
           '<div class="row" style="margin-top:8px"><div class="grow">' +
           '<button class="btn small" data-wok="' + q.id + '">تأكيد ✅</button> ' +
           '<button class="btn small danger" data-wno="' + q.id + '">رفض</button></div>' +
@@ -1232,7 +1226,7 @@
       notice +
       '<div class="card"><div class="row"><div class="grow"><h3>' + esc(o.shops ? o.shops.name : '') + '</h3>' +
       '<div class="muted">' + money(o.total) + ' • كاش عند الاستلام</div>' +
-      '<div class="muted">' + new Date(o.created_at).toLocaleString('ar-EG') + '</div></div></div>' +
+      '<div class="muted">' + new Date(o.created_at).toLocaleString('ar-EG-u-nu-latn') + '</div></div></div>' +
       (idx >= 0 ? '<div class="steps">' + STEPS.map(function (st, i) {
         return '<div class="step' + (i <= idx ? ' on' : '') + '"><span>' + (i <= idx ? '●' : '○') + '</span>' + st[1] + '</div>';
       }).join('') + '</div>' : '') +
