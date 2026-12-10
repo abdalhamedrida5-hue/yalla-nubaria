@@ -1098,14 +1098,23 @@
           '</div></div>';
       }).join('') : '<div class="notice warn">مفيش محلات أو كباتن مسجلين لسه</div>';
       tb.innerHTML = hs;
+      // تأكيد جوه الصفحة (من غير نوافذ المتصفح) عشان يشتغل على أى جهاز
       document.querySelectorAll('[data-renew]').forEach(function (b) {
-        b.onclick = async function () {
+        b.onclick = function () {
           var m = Number(b.getAttribute('data-months')) || 1;
-          if (!confirm('تجديد الاشتراك ' + m + ' شهر؟')) return;
-          var rr = await sb.rpc('admin_extend_subscription', { p_user: b.getAttribute('data-renew'), p_months: m, p_note: 'تجديد يدوي من الإدارة' });
-          if (rr.error) return showErr(rr.error.message);
-          alert('اتجدد لحد ' + arDate(rr.data));
-          vAdmin('subs');
+          var uid = b.getAttribute('data-renew');
+          var box = b.parentNode;
+          box.innerHTML = '<span class="muted" style="align-self:center">تجديد ' + m + ' شهر؟</span>' +
+            '<button class="btn small" data-do="' + uid + '" data-months="' + m + '">أيوه جدّد</button>' +
+            '<button class="btn small ghost" data-cancel="1">إلغاء</button>';
+          box.querySelector('[data-cancel]').onclick = function () { vAdmin('subs'); };
+          box.querySelector('[data-do]').onclick = async function () {
+            var btn = this;
+            btn.disabled = true; btn.textContent = 'بنجدد…';
+            var rr = await sb.rpc('admin_extend_subscription', { p_user: uid, p_months: m, p_note: 'تجديد يدوي من الإدارة' });
+            if (rr.error) { showErr(rr.error.message); return; }
+            vAdmin('subs');
+          };
         };
       });
       startPoll(function () { if ((location.hash || '') === '#/admin/subs') vAdmin('subs'); });
