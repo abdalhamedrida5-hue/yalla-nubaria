@@ -100,7 +100,7 @@ drop trigger if exists trg_order_wallet_payment on public.orders;
 create trigger trg_order_wallet_payment after insert on public.orders
   for each row execute function public.on_order_wallet_payment();
 
--- عند التسليم: نصيب المحل 90% من قيمة الأصناف، ونصيب الكابتن 90% من التوصيل
+-- عند التسليم: نصيب المحل كامل قيمة الأصناف، ونصيب الكابتن كامل التوصيل (مفيش عمولة)
 -- (يحل محل نظام المستحقات القديم)
 create or replace function public.on_order_delivered()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -109,9 +109,9 @@ declare
 begin
   if new.status = 'delivered' and old.status is distinct from 'delivered' then
     select owner_id into v_owner from public.shops where id = new.shop_id;
-    perform public.wallet_apply(v_owner, round(new.subtotal * 0.90, 2), 'order_earning', new.id, 'نصيب المحل من طلب (بعد عمولة 10%)');
+    perform public.wallet_apply(v_owner, round(new.subtotal, 2), 'order_earning', new.id, 'نصيب المحل من طلب');
     if new.captain_id is not null then
-      perform public.wallet_apply(new.captain_id, round(new.delivery_fee * 0.90, 2), 'order_earning', new.id, 'نصيب الكابتن من توصيل (بعد عمولة 10%)');
+      perform public.wallet_apply(new.captain_id, round(new.delivery_fee, 2), 'order_earning', new.id, 'نصيب الكابتن من توصيل');
     end if;
   end if;
   return new;
