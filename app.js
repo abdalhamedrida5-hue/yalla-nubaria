@@ -101,6 +101,39 @@
   function captainShare(o) {
     return Number(o.delivery_fee || 0) * (1 - commissionRate());
   }
+
+  // ---------- الاشتراك الشهري ----------
+  // التحصيل يدوي دلوقتي. لما نضيف بوابة دفع: خلي PAYMENTS_ENABLED = true واربط paySubscription.
+  var SUB_PRICE = Number(CFG.SUBSCRIPTION_PRICE || 100);
+  function arDate(iso) {
+    if (!iso) return '—';
+    try { return new Date(iso).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); }
+    catch (e) { return String(iso).slice(0, 10); }
+  }
+  function daysLeft(iso) {
+    if (!iso) return 0;
+    return Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
+  }
+  function subNeeded(p) { return !!p && (p.role === 'shop' || p.role === 'captain'); }
+  function subActive(p) { return !subNeeded(p) || (!!p.subscription_until && daysLeft(p.subscription_until) > 0); }
+  function paySubscription() {
+    // مكان الدفع الأونلاين: هنا هيتركب الـ checkout، وبعد التأكيد بيتنادى admin_extend_subscription
+    alert('الدفع الأونلاين لسه مش متاح. كلّم الإدارة وهي فعّالة حسابك.');
+  }
+  function subExpiredCard(p) {
+    var msg = 'سلام، اشتراك ' + (p.role === 'shop' ? 'محلي' : 'حسابي') + ' في يلا نوبارية خلص وعايز أجدده';
+    return '<div class="card"><h3>⏸️ اشتراكك خلص</h3>' +
+      '<p>اشتراكك انتهى في <b>' + esc(arDate(p.subscription_until)) + '</b>، وعلشان كده حسابك مش بيستقبل طلبات دلوقتي.</p>' +
+      '<div class="total-line grand"><span>الاشتراك الشهري</span><span>' + money(SUB_PRICE) + '</span></div>' +
+      '<p class="muted">التحصيل يدوي: كلّم الإدارة وادفع الاشتراك، وهي هتفعّل حسابك على طول.</p>' +
+      '<a class="btn" target="_blank" href="' + waLink(CFG.SUPPORT_PHONE || CFG.ADMIN_PAY_PHONE || '', msg) + '">جدّد من الإدارة (واتساب)</a>' +
+      (CFG.PAYMENTS_ENABLED ? '<button class="btn ghost" id="sub-pay" style="margin-top:8px">ادفع أونلاين</button>' : '') +
+      '</div>';
+  }
+  function subStatusLine(p) {
+    var dl = daysLeft(p.subscription_until);
+    return '<div class="notice' + (dl <= 5 ? ' warn' : '') + '">اشتراكك ساري لحد <b>' + esc(arDate(p.subscription_until)) + '</b> (فاضل ' + dl + ' يوم)</div>';
+  }
   function phoneOk(p) { return /^01[0125]\d{8}$/.test(p); }
   function phoneToEmail(p) { return p + '@yallanubaria.app'; }
   function waLink(phone, text) {
@@ -223,6 +256,7 @@
     if (hash === '#/admin') return profile.role === 'admin' ? vAdmin('home') : go('');
     if (hash === '#/admin/orders') return profile.role === 'admin' ? vAdmin('orders') : go('');
     if (hash === '#/admin/wallets') return profile.role === 'admin' ? vAdmin('wallets') : go('');
+    if (hash === '#/admin/subs') return profile.role === 'admin' ? vAdmin('subs') : go('');
     if (hash === '#/wallet') return profile.role === 'admin' ? go('') : vWallet();
 
     // افتراضي حسب الدور
@@ -711,6 +745,11 @@
   // ---------- محل ----------
   async function vShopDash(tab) {
     if (!myShop) { setMain('<div class="loading">جاري التحميل…</div>'); await loadProfile(); if (!myShop) return setMain('<div class="notice err">مفيش محل مربوط بحسابك</div>'); }
+    if (!subActive(profile)) {
+      setMain('<h3 style="margin:6px 0 10px">حساب المحل</h3>' + subExpiredCard(profile));
+      var pb = $('#sub-pay'); if (pb) pb.onclick = paySubscription;
+      return;
+    }
     var tabs = '<div class="tabs">' +
       '<button data-tab="orders" class="' + (tab === 'orders' ? 'active' : '') + '">الطلبات</button>' +
       '<button data-tab="products" class="' + (tab === 'products' ? 'active' : '') + '">المنتجات</button>' +
@@ -729,6 +768,7 @@
       var active = orders.filter(function (o) { return o.status !== 'delivered' && o.status !== 'cancelled'; });
       var done = orders.filter(function (o) { return o.status === 'delivered' || o.status === 'cancelled'; }).slice(0, 10);
       var h = '';
+      h += subStatusLine(profile);
       if (!active.length && !done.length) h = '<div class="notice warn">لسه مفيش طلبات. أضف منتجاتك من تبويب المنتجات عشان تظهر للزباين.</div>';
       if (active.length) {
         h += '<h3 style="margin:8px 0">طلبات شغالة</h3>' + active.map(function (o) {
@@ -826,6 +866,8 @@
         '<label>سعر التوصيل (جنيه)</label><input id="s-fee" inputmode="decimal" value="' + myShop.delivery_fee + '">' +
         '<label>حالة المحل</label><select id="s-open"><option value="open"' + (myShop.is_open ? ' selected' : '') + '>مفتوح - يستقبل طلبات</option><option value="closed"' + (!myShop.is_open ? ' selected' : '') + '>مقفول مؤقتًا</option></select>' +
         '<button class="btn" id="s-save">حفظ</button></div>' +
+        '<div class="card"><h3>الاشتراك</h3><div class="muted">ساري لحد <b>' + esc(arDate(profile.subscription_until)) + '</b> (فاضل ' + daysLeft(profile.subscription_until) + ' يوم)</div>' +
+        '<div class="muted">الاشتراك ' + money(SUB_PRICE) + ' في الشهر، والتحصيل يدوي من الإدارة.</div></div>' +
         '<div class="card"><h3>محفظتك</h3><div id="s-dues" class="loading">جاري الحساب…</div></div>';
       bindChips($('#s-subs'));
       $('#s-cat').onchange = function () {
@@ -856,12 +898,18 @@
 
   // ---------- كابتن ----------
   async function vCaptain() {
+    if (!subActive(profile)) {
+      setMain('<h3 style="margin:6px 0 10px">حساب الكابتن</h3>' + subExpiredCard(profile));
+      var pb2 = $('#sub-pay'); if (pb2) pb2.onclick = paySubscription;
+      return;
+    }
     setMain('<div class="loading">جاري تحميل الطلبات…</div>');
     var ar = await sb.from('orders').select('*, shops(name,address,phone)').is('captain_id', null).eq('status', 'confirmed').order('created_at', { ascending: true });
     var mr = await sb.from('orders').select('*, shops(name,address,phone)').eq('captain_id', profile.id).in('status', ['confirmed', 'picked_up']).order('created_at', { ascending: false });
     if (ar.error) return showErr(ar.error.message);
     var avail = ar.data || [], mine = mr.data || [];
     var h = '';
+    if (subNeeded(profile)) h += subStatusLine(profile);
     if (mine.length) {
       h += '<h3 style="margin-bottom:8px">طلبات معايا</h3>' + mine.map(function (o) {
         var btn = o.status === 'confirmed'
@@ -922,7 +970,8 @@
       '<button data-tab="home" class="' + (tab === 'home' ? 'active' : '') + '">الرئيسية</button>' +
       '<button data-tab="approvals" class="' + (tab === 'approvals' ? 'active' : '') + '">الموافقات</button>' +
       '<button data-tab="orders" class="' + (tab === 'orders' ? 'active' : '') + '">الطلبات</button>' +
-      '<button data-tab="wallets" class="' + (tab === 'wallets' ? 'active' : '') + '">المحافظ 💰</button></div>';
+      '<button data-tab="wallets" class="' + (tab === 'wallets' ? 'active' : '') + '">المحافظ 💰</button>' +
+      '<button data-tab="subs" class="' + (tab === 'subs' ? 'active' : '') + '">الاشتراكات 🔁</button></div>';
     setMain(tabs + '<div id="tab-body"><div class="loading">جاري التحميل…</div></div>');
     document.querySelectorAll('.tabs button').forEach(function (b) {
       b.onclick = function () { go('#/admin' + (b.getAttribute('data-tab') === 'approvals' ? '' : '/' + b.getAttribute('data-tab'))); };
@@ -1024,6 +1073,42 @@
           '<div class="muted">' + money(o.total) + (commissionOf(o) > 0 ? ' • عمولة التطبيق ' + money(commissionOf(o)) : '') + '</div>' +
           '<div class="muted">' + new Date(o.created_at).toLocaleString('ar-EG') + '</div></div></div></div>';
       }).join('');
+    }
+
+    if (tab === 'subs') {
+      var pr = await sb.from('profiles').select('id, full_name, phone, role, status, subscription_until').in('role', ['shop', 'captain']).order('subscription_until', { ascending: true, nullsFirst: true });
+      if (pr.error) { tb.innerHTML = '<div class="notice err">' + esc(pr.error.message) + '</div>'; return; }
+      var people = pr.data || [];
+      var sr3 = await sb.from('shops').select('owner_id, name');
+      var shopName = {};
+      (sr3.data || []).forEach(function (s) { shopName[s.owner_id] = s.name; });
+      var hs = '<div class="notice warn">التحصيل يدوي: لما تستلم الاشتراك، دوس «تجديد شهر» والتاريخ بيتحسب لوحده.</div>';
+      hs += people.length ? people.map(function (p) {
+        var act = subActive(p), dl = daysLeft(p.subscription_until);
+        return '<div class="card"><div class="row"><div class="grow">' +
+          '<b>' + (p.role === 'shop' ? '🏪 ' : '🛵 ') + esc(shopName[p.id] || p.full_name) + '</b> ' +
+          '<span class="badge ' + (act ? 'delivered' : 'cancelled') + '">' + (act ? 'ساري' : 'خلص') + '</span>' +
+          '<div class="muted"><b dir="ltr">' + esc(p.phone) + '</b></div>' +
+          '<div class="muted">ينتهي: <b>' + esc(arDate(p.subscription_until)) + '</b>' + (act ? ' — فاضل ' + dl + ' يوم' : '') + '</div>' +
+          '</div></div>' +
+          '<div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">' +
+          '<button class="btn small" data-renew="' + p.id + '" data-months="1">تجديد شهر</button>' +
+          '<button class="btn small ghost" data-renew="' + p.id + '" data-months="3">٣ شهور</button>' +
+          '<a class="wa" target="_blank" href="' + waLink(p.phone, 'بخصوص اشتراكك في يلا نوبارية') + '">واتساب</a>' +
+          '</div></div>';
+      }).join('') : '<div class="notice warn">مفيش محلات أو كباتن مسجلين لسه</div>';
+      tb.innerHTML = hs;
+      document.querySelectorAll('[data-renew]').forEach(function (b) {
+        b.onclick = async function () {
+          var m = Number(b.getAttribute('data-months')) || 1;
+          if (!confirm('تجديد الاشتراك ' + m + ' شهر؟')) return;
+          var rr = await sb.rpc('admin_extend_subscription', { p_user: b.getAttribute('data-renew'), p_months: m, p_note: 'تجديد يدوي من الإدارة' });
+          if (rr.error) return showErr(rr.error.message);
+          alert('اتجدد لحد ' + arDate(rr.data));
+          vAdmin('subs');
+        };
+      });
+      startPoll(function () { if ((location.hash || '') === '#/admin/subs') vAdmin('subs'); });
     }
 
     if (tab === 'wallets') {
