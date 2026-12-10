@@ -11,5 +11,10 @@ window.APP_CONFIG = {
   WALLET_PROVIDER_ENABLED: false,
   // الدفع الأساسي دلوقتي: كاش عند الاستلام
   CASH_ON_DELIVERY: true,
+  // الاشتراك الشهري للمحل والكابتن (الزبون مجاني). التحصيل يدوي دلوقتي.
+  SUBSCRIPTION_PRICE: 100,
+  SUBSCRIPTION_DAYS: 30,
+  // لما نضيف بوابة دفع: خليها true واربط paySubscription في app.js
+  PAYMENTS_ENABLED: false,
   APP_NAME: "يلا نوبارية"
 };
